@@ -28,8 +28,6 @@ End-to-end data engineering solution for **SkyPoints**, a global airline loyalty
 ```text
 skypoints-loyalty-de/
 ├── README.md
-├── requirements.txt
-├── .gitignore
 ├── data/
 │   ├── sample_members_flat.txt
 │   ├── sample_redemptions.json
@@ -44,7 +42,6 @@ skypoints-loyalty-de/
 │   └── 05_dq_checks.sql
 ├── src/
 │   └── skypoints_pipeline/
-│       ├── __init__.py
 │       ├── transforms.py
 │       └── country_router.py
 └── tests/
