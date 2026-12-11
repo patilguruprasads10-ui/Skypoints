@@ -28,13 +28,13 @@ End-to-end data engineering solution for **SkyPoints**, a global airline loyalty
 ```text
 skypoints-loyalty-de/
 ├── README.md
-├── data/
+├── DataFiles/
 │   ├── sample_members_flat.txt
 │   ├── sample_redemptions.json
 │   ├── AUS.csv
 │   ├── IND.csv
 │   └── USA.csv
-├── sql/
+├── SQL/
 │   ├── 01_ddl_tables.sql
 │   ├── 02_load_staging.sql
 │   ├── 03_merge_countries.sql
