@@ -1,0 +1,68 @@
+-- Flatten daily JSON redemptions and join back to unified member profiles
+
+MERGE INTO SKYPOINTS_CURATED.MEMBER_REDEMPTIONS AS tgt
+USING (
+    SELECT
+        TRIM(f.value:txn_id::VARCHAR)                        AS TXN_ID,
+        TRIM(PAYLOAD:"member id"::VARCHAR)                   AS MEMBER_ID,
+        TRY_TO_DATE(PAYLOAD:feed_date::VARCHAR, 'YYYYMMDD')  AS FEED_DATE,
+        TRY_TO_DATE(f.value:txn_date::VARCHAR, 'YYYYMMDD')   AS TXN_DATE,
+        TRIM(f.value:partner::VARCHAR)                       AS PARTNER_NAME,
+        f.value:miles_redeemed::NUMBER(18, 0)                AS MILES_REDEEMED,
+        UPPER(TRIM(f.value:status::VARCHAR))                 AS STATUS,
+        SOURCE_FILE_NAME,
+        INGESTED_AT
+    FROM SKYPOINTS_RAW.REDEMPTION_JSON_RAW,
+         LATERAL FLATTEN(input => PAYLOAD:redemptions) f
+    WHERE f.value:txn_id IS NOT NULL
+    QUALIFY ROW_NUMBER() OVER (
+        PARTITION BY TRIM(f.value:txn_id::VARCHAR)
+        ORDER BY INGESTED_AT DESC
+    ) = 1
+) AS src
+ON tgt.TXN_ID = src.TXN_ID
+WHEN MATCHED THEN UPDATE SET
+    tgt.MEMBER_ID       = src.MEMBER_ID,
+    tgt.FEED_DATE       = src.FEED_DATE,
+    tgt.TXN_DATE        = src.TXN_DATE,
+    tgt.PARTNER_NAME    = src.PARTNER_NAME,
+    tgt.MILES_REDEEMED  = src.MILES_REDEEMED,
+    tgt.STATUS          = src.STATUS,
+    tgt.SOURCE_FILE_NAME= src.SOURCE_FILE_NAME,
+    tgt.INGESTED_AT     = src.INGESTED_AT
+WHEN NOT MATCHED THEN INSERT (
+    TXN_ID, MEMBER_ID, FEED_DATE, TXN_DATE, PARTNER_NAME,
+    MILES_REDEEMED, STATUS, SOURCE_FILE_NAME, INGESTED_AT
+) VALUES (
+    src.TXN_ID, src.MEMBER_ID, src.FEED_DATE, src.TXN_DATE, src.PARTNER_NAME,
+    src.MILES_REDEEMED, src.STATUS, src.SOURCE_FILE_NAME, src.INGESTED_AT
+);
+
+-- Unified member profile view across country tables
+CREATE OR REPLACE VIEW SKYPOINTS_CURATED.VW_ALL_MEMBERS AS
+SELECT * FROM SKYPOINTS_CURATED.TABLE_IND
+UNION ALL
+SELECT * FROM SKYPOINTS_CURATED.TABLE_USA
+UNION ALL
+SELECT * FROM SKYPOINTS_CURATED.TABLE_AUS
+UNION ALL
+SELECT * FROM SKYPOINTS_CURATED.TABLE_CAN
+UNION ALL
+SELECT * FROM SKYPOINTS_CURATED.TABLE_PHIL;
+
+-- Enriched redemption analytics query
+SELECT
+    r.TXN_ID,
+    r.MEMBER_ID,
+    m.MEMBER_NAME,
+    m.COUNTRY_CODE,
+    m.TIER_CODE,
+    m.STALE_MEMBER_FLAG,
+    r.PARTNER_NAME,
+    r.TXN_DATE,
+    r.FEED_DATE,
+    r.MILES_REDEEMED,
+    r.STATUS
+FROM SKYPOINTS_CURATED.MEMBER_REDEMPTIONS r
+LEFT JOIN SKYPOINTS_CURATED.VW_ALL_MEMBERS m
+    ON r.MEMBER_ID = m.MEMBER_ID;
